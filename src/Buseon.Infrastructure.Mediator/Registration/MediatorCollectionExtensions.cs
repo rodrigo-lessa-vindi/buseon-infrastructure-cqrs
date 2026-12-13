@@ -13,10 +13,6 @@ public static class MediatorCollectionExtensions
             new MyHandlerRegistry(sp.GetServices<MyHandlerRegistration>()));
         services.TryAddScoped<MyMediator>();
         services.TryAddScoped<Buseon.Infrastructure.Abstractions.IMyMediator>(sp => sp.GetRequiredService<MyMediator>());
-        services.AddScoped(typeof(IMyRequestDispatcher<,>), typeof(MyRequestDispatcher<,>));
-
-        //services.AddScoped(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
-        //services.AddScoped(typeof(IPipelineBehavior<,>), typeof(LoggingBehavior<,>));
     }
 
     public static IServiceCollection AddMyRequestHandler<TRequest, TResponse, THandler>(
@@ -32,10 +28,10 @@ public static class MediatorCollectionExtensions
             ?? throw new InvalidOperationException(
                 $"Could not find HandleAsync on handler {typeof(THandler).FullName}.");
 
+        var invoker = MyHandlerCompiler.Compile<THandler, TRequest, TResponse>(method);
         services.AddSingleton(new MyHandlerRegistration(
             typeof(TRequest),
-            typeof(THandler),
-            MyHandlerCompiler.Compile(typeof(THandler), method, typeof(TRequest))));
+            new MyRequestDispatcher<TRequest, TResponse, THandler>(invoker)));
 
         return services;
     }
