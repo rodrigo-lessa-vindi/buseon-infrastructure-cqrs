@@ -6,8 +6,5 @@ namespace Buseon.Infrastructure.CQRS.Abstractions.Handlers;
 /// Handles a command.
 /// </summary>
 /// <typeparam name="TCommand">The type of the command.</typeparam>
-public interface IMyCommandHandler<in TCommand>
-    where TCommand : IMyCommand
-{
-    Task HandleAsync(TCommand command, CancellationToken cancellationToken = default);
-}
+public interface IMyCommandHandler<in TCommand> : IMyRequestHandler<TCommand, Unit>
+    where TCommand : IMyCommand;

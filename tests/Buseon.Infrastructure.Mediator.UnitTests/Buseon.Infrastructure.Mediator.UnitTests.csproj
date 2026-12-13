@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Buseon.Infrastructure.Mediator\Buseon.Infrastructure.Mediator.csproj" />
+    <ProjectReference Include="..\..\src\Buseon.Infrastructure.CQRS\Buseon.Infrastructure.CQRS.csproj" />
   </ItemGroup>
 
 </Project>

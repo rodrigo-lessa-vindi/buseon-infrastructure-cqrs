@@ -1,18 +1,21 @@
-using Buseon.Infrastructure.Abstractions;
+using Buseon.Infrastructure.Mediator.Abstractions;
 
 namespace Buseon.Infrastructure.Mediator.Registration;
 
 public sealed class MyHandlerRegistry
 {
-    private readonly Dictionary<Type, CompiledRequestHandlerDelegate> _handlers = new();
+    private readonly IReadOnlyDictionary<Type, MyHandlerRegistration> _handlers;
 
-    public void Register(Type requestType, CompiledRequestHandlerDelegate handler)
+    public MyHandlerRegistry(IEnumerable<MyHandlerRegistration> registrations)
     {
-        _handlers[requestType] = handler;
+        _handlers = registrations.ToDictionary(registration => registration.RequestType);
     }
 
-    public CompiledRequestHandlerDelegate Get(Type requestType)
+    public IMyRequestDispatcher Get(Type requestType)
     {
-        return _handlers[requestType];
+        if (_handlers.TryGetValue(requestType, out var registration))
+            return registration.Dispatcher;
+
+        throw new InvalidOperationException($"No handler is registered for request type '{requestType.FullName}'.");
     }
 }

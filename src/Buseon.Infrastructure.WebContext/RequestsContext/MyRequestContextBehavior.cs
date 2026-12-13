@@ -14,15 +14,15 @@ public class MyRequestContextBehavior<TRequest, TResponse>(IMyRequestContextBund
         MyRequestHandlerDelegate<TResponse> next,
         CancellationToken cancellationToken)
     {
-        if (request is MyBaseRequest<TResponse> baseCommand)
+        if (request is IMyRequestContextProperties requestContext)
         {
-            baseCommand.ClientApplication = contextBundle.ClientApplication;
-            baseCommand.IpAddress = contextBundle.IpAddress;
-            baseCommand.UserEmail = contextBundle.UserEmail;
+            requestContext.ClientApplication = contextBundle.ClientApplication;
+            requestContext.IpAddress = contextBundle.IpAddress;
+            requestContext.UserEmail = contextBundle.UserEmail;
 
-            baseCommand.IdempotencyKey = contextBundle.IdempotencyKey;
-            baseCommand.CorrelationKey = contextBundle.CorrelationKey;
-            baseCommand.SagaProcessKey = contextBundle.SagaProcessKey;
+            requestContext.IdempotencyKey = contextBundle.IdempotencyKey;
+            requestContext.CorrelationKey = contextBundle.CorrelationKey;
+            requestContext.SagaProcessKey = contextBundle.SagaProcessKey;
         }
 
         return await next();

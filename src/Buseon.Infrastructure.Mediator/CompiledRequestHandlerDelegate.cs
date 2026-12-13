@@ -1,3 +1,6 @@
 namespace Buseon.Infrastructure.Mediator;
 
-public delegate Task<object?> CompiledRequestHandlerDelegate(object request, CancellationToken ct);
+public delegate Task<TResponse> CompiledRequestHandlerDelegate<THandler, TRequest, TResponse>(
+    THandler handler,
+    TRequest request,
+    CancellationToken ct);

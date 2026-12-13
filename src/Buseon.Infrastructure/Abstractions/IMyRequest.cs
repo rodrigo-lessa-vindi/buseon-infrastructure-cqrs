@@ -1,7 +1,12 @@
 namespace Buseon.Infrastructure.Abstractions;
 
-// Abstraction that could be a command, query or http request
-// - for commands the response is null
-public interface IMyRequest<TResponse>
+/// <summary>A request handled by one application handler.</summary>
+public interface IMyRequest<out TResponse> : IMyMessage
 {
+}
+
+/// <summary>Result type used by commands that do not return application data.</summary>
+public readonly record struct Unit
+{
+    public static Unit Value => default;
 }
