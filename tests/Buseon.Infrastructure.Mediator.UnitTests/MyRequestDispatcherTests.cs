@@ -36,6 +36,46 @@ public sealed class MyRequestDispatcherTests
     }
 
     [Fact]
+    public async Task DispatchAsync_PassesCancellationTokenToBehaviors()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var receivedTokens = new List<CancellationToken>();
+        using var provider = CreateProviderWithBehavior(
+            services => services.AddScoped<IMyPipelineBehavior<SampleRequest, string>>(
+                _ => new CancellationTokenRecordingBehavior(receivedTokens)));
+        var dispatcher = CreateDispatcher();
+
+        var response = await dispatcher.DispatchAsync(
+            provider,
+            new SampleRequest("token"),
+            cancellation.Token);
+
+        Assert.Equal("handled: token", response);
+        Assert.Equal(new[] { cancellation.Token }, receivedTokens);
+    }
+
+    [Fact]
+    public async Task DispatchAsync_AllowsBehaviorToShortCircuitHandler()
+    {
+        var calls = new List<string>();
+        using var provider = CreateProviderWithBehavior(services =>
+        {
+            services.AddSingleton(calls);
+            services.AddScoped<IMyPipelineBehavior<SampleRequest, string>, ShortCircuitBehavior>();
+            services.AddScoped<RecordingHandler>(_ => new RecordingHandler(calls));
+        });
+        var dispatcher = CreateDispatcher();
+
+        var response = await dispatcher.DispatchAsync(
+            provider,
+            new SampleRequest("short-circuit"),
+            CancellationToken.None);
+
+        Assert.Equal("short-circuited", response);
+        Assert.Empty(calls);
+    }
+
+    [Fact]
     public async Task DispatchAsync_PropagatesHandlerException()
     {
         using var provider = CreateProvider();
@@ -57,6 +97,14 @@ public sealed class MyRequestDispatcherTests
             services.AddScoped<IMyPipelineBehavior<SampleRequest, string>>(_ => new RecordingBehavior("first", calls));
             services.AddScoped<IMyPipelineBehavior<SampleRequest, string>>(_ => new RecordingBehavior("second", calls));
         }
+        return services.BuildServiceProvider();
+    }
+
+    private static ServiceProvider CreateProviderWithBehavior(Action<IServiceCollection> configure)
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<RecordingHandler>();
+        configure(services);
         return services.BuildServiceProvider();
     }
 
@@ -99,5 +147,27 @@ public sealed class MyRequestDispatcherTests
             calls.Add($"{name}:after");
             return response;
         }
+    }
+
+    private sealed class CancellationTokenRecordingBehavior(List<CancellationToken> receivedTokens)
+        : IMyPipelineBehavior<SampleRequest, string>
+    {
+        public Task<string> HandleAsync(
+            SampleRequest request,
+            MyRequestHandlerDelegate<string> next,
+            CancellationToken cancellationToken)
+        {
+            receivedTokens.Add(cancellationToken);
+            return next();
+        }
+    }
+
+    private sealed class ShortCircuitBehavior : IMyPipelineBehavior<SampleRequest, string>
+    {
+        public Task<string> HandleAsync(
+            SampleRequest request,
+            MyRequestHandlerDelegate<string> next,
+            CancellationToken cancellationToken) =>
+            Task.FromResult("short-circuited");
     }
 }
