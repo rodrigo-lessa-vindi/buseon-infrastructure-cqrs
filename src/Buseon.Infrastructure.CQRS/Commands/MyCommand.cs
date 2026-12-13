@@ -12,5 +12,3 @@ public abstract class MyCommand(
     IClock clock,
     string? userEmail = null!)
     : MyBaseCommand(aggregateId, null, idempotencyKey, sessionKey, correlationKey, sagaProcessKey, applicationId, clock, userEmail);
-        
-// public abstract class Command(): MyBaseCommand(), MediatR.IRequest;
