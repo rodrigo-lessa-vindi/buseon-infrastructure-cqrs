@@ -5,7 +5,7 @@ namespace Buseon.Infrastructure.Mediator;
 
 public static class MyHandlerCompiler
 {
-    public static MyRequestHandlerDelegate Compile(
+    public static CompiledRequestHandlerDelegate Compile(
         object handler,
         MethodInfo method,
         Type requestType)
@@ -25,7 +25,7 @@ public static class MyHandlerCompiler
 
         var castResult = Expression.Convert(call, typeof(Task<object>));
 
-        var lambda = Expression.Lambda<MyRequestHandlerDelegate>(
+        var lambda = Expression.Lambda<CompiledRequestHandlerDelegate>(
             castResult,
             requestParam,
             ctParam);
