@@ -13,7 +13,7 @@ public sealed class MyHandlerCompilerTests
         using var cancellation = new CancellationTokenSource();
         var handler = new SampleHandler();
         var method = typeof(SampleHandler).GetMethod(nameof(SampleHandler.HandleAsync))!;
-        CompiledRequestHandlerDelegate compiled = MyHandlerCompiler.Compile(typeof(SampleHandler), method, typeof(SampleRequest));
+        var compiled = MyHandlerCompiler.Compile<SampleHandler, SampleRequest, string>(method);
 
         var response = await compiled(handler, request, cancellation.Token);
 
@@ -27,7 +27,7 @@ public sealed class MyHandlerCompilerTests
     {
         var handler = new SampleHandler(new InvalidOperationException("compiled handler failed"));
         var method = typeof(SampleHandler).GetMethod(nameof(SampleHandler.HandleAsync))!;
-        var compiled = MyHandlerCompiler.Compile(typeof(SampleHandler), method, typeof(SampleRequest));
+        var compiled = MyHandlerCompiler.Compile<SampleHandler, SampleRequest, string>(method);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => compiled(handler, new SampleRequest("failure"), CancellationToken.None));

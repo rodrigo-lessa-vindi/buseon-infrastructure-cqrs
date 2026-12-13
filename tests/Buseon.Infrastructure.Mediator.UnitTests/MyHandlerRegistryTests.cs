@@ -1,5 +1,4 @@
-using Buseon.Infrastructure.Abstractions;
-using Buseon.Infrastructure.Mediator;
+using Buseon.Infrastructure.Mediator.Abstractions;
 using Buseon.Infrastructure.Mediator.Registration;
 
 namespace Buseon.Infrastructure.Mediator.UnitTests;
@@ -7,27 +6,30 @@ namespace Buseon.Infrastructure.Mediator.UnitTests;
 public sealed class MyHandlerRegistryTests
 {
     [Fact]
-    public async Task RegisterAndGet_ReturnsDelegateForRequestType()
+    public void Get_ReturnsCachedRouteForRequestType()
     {
-        var registry = new MyHandlerRegistry();
-        CompiledRequestHandlerDelegate handler = (_, request, _) => Task.FromResult<object?>(request);
-        var registration = new MyHandlerRegistration(typeof(SampleRequest), typeof(object), handler);
-        registry.Register(registration);
-        var request = new SampleRequest();
+        var route = new TestRoute();
+        var registry = new MyHandlerRegistry(
+        [
+            new MyHandlerRegistration(typeof(SampleRequest), route)
+        ]);
 
-        var registered = registry.Get(typeof(SampleRequest));
-
-        Assert.Same(registration, registered);
-        Assert.Same(request, await registered.Invoke(new object(), request, CancellationToken.None));
+        Assert.Same(route, registry.Get(typeof(SampleRequest)));
     }
 
     [Fact]
     public void Get_ThrowsWhenRequestTypeIsNotRegistered()
     {
-        var registry = new MyHandlerRegistry();
+        var registry = new MyHandlerRegistry([]);
 
-        Assert.Throws<KeyNotFoundException>(() => registry.Get(typeof(SampleRequest)));
+        Assert.Throws<InvalidOperationException>(() => registry.Get(typeof(SampleRequest)));
     }
 
     private sealed class SampleRequest { }
+
+    private sealed class TestRoute : IMyRequestDispatcher
+    {
+        public Task<object?> DispatchAsync(IServiceProvider serviceProvider, object request, CancellationToken cancellationToken) =>
+            Task.FromResult<object?>(request);
+    }
 }

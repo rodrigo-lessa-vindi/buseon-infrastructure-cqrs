@@ -1,6 +1,5 @@
 using Buseon.Infrastructure.Abstractions;
 using Buseon.Infrastructure.Mediator;
-using Buseon.Infrastructure.Mediator.Registration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Buseon.Infrastructure.Mediator.UnitTests;
@@ -12,14 +11,13 @@ public sealed class MyRequestDispatcherTests
     {
         var request = new SampleRequest("hello");
         using var cancellation = new CancellationTokenSource();
-        var handler = new RecordingHandler();
-        var registry = CreateRegistry();
-        using var provider = new ServiceCollection().AddSingleton(handler).BuildServiceProvider();
-        var dispatcher = new MyRequestDispatcher<SampleRequest, string>([], registry, provider);
+        using var provider = CreateProvider();
+        var dispatcher = CreateDispatcher();
 
-        var response = await dispatcher.DispatchAsync(request, cancellation.Token);
+        var response = await dispatcher.DispatchAsync(provider, request, cancellation.Token);
 
         Assert.Equal("handled: hello", response);
+        var handler = provider.GetRequiredService<RecordingHandler>();
         Assert.Same(request, handler.Request);
         Assert.Equal(cancellation.Token, handler.CancellationToken);
     }
@@ -28,55 +26,60 @@ public sealed class MyRequestDispatcherTests
     public async Task DispatchAsync_ExecutesBehaviorsInRegistrationOrder()
     {
         var calls = new List<string>();
-        var registry = CreateRegistry(calls);
-        using var provider = new ServiceCollection().AddSingleton(new RecordingHandler(calls)).BuildServiceProvider();
-        var dispatcher = new MyRequestDispatcher<SampleRequest, string>(
-            [new RecordingBehavior("first", calls), new RecordingBehavior("second", calls)], registry, provider);
+        using var provider = CreateProvider(calls);
+        var dispatcher = CreateDispatcher();
 
-        var response = await dispatcher.DispatchAsync(new SampleRequest("pipeline"), CancellationToken.None);
+        var result = await dispatcher.DispatchAsync(provider, new SampleRequest("pipeline"), CancellationToken.None);
 
-        Assert.Equal("handled: pipeline", response);
+        Assert.Equal("handled: pipeline", result);
         Assert.Equal(new[] { "first:before", "second:before", "handler", "second:after", "first:after" }, calls);
     }
 
     [Fact]
     public async Task DispatchAsync_PropagatesHandlerException()
     {
-        var exception = new InvalidOperationException("handler failed");
-        var registry = CreateRegistry(exception: exception);
-        using var provider = new ServiceCollection().AddSingleton(new RecordingHandler()).BuildServiceProvider();
-        var dispatcher = new MyRequestDispatcher<SampleRequest, string>([], registry, provider);
+        using var provider = CreateProvider();
+        var dispatcher = CreateDispatcher();
 
         var actual = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => dispatcher.DispatchAsync(new SampleRequest("failure"), CancellationToken.None));
+            () => dispatcher.DispatchAsync(provider, new SampleRequest("failure"), CancellationToken.None));
 
-        Assert.Same(exception, actual);
+        Assert.Equal("handler failed", actual.Message);
     }
 
-    private static MyHandlerRegistry CreateRegistry(List<string>? calls = null, Exception? exception = null)
+    private static ServiceProvider CreateProvider(List<string>? calls = null)
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<RecordingHandler>();
+        if (calls is not null)
+        {
+            services.AddSingleton(calls);
+            services.AddScoped<IMyPipelineBehavior<SampleRequest, string>>(_ => new RecordingBehavior("first", calls));
+            services.AddScoped<IMyPipelineBehavior<SampleRequest, string>>(_ => new RecordingBehavior("second", calls));
+        }
+        return services.BuildServiceProvider();
+    }
+
+    private static MyRequestDispatcher<SampleRequest, string, RecordingHandler> CreateDispatcher()
     {
         var method = typeof(RecordingHandler).GetMethod(nameof(RecordingHandler.HandleAsync))!;
-        var invoker = MyHandlerCompiler.Compile(typeof(RecordingHandler), method, typeof(SampleRequest));
-        return new MyHandlerRegistry(
-        [
-            new MyHandlerRegistration(typeof(SampleRequest), typeof(RecordingHandler), async (handler, request, token) =>
-            {
-                if (exception is not null)
-                    return await Task.FromException<object?>(exception);
-                return await invoker(handler, request, token);
-            })
-        ]);
+        return new MyRequestDispatcher<SampleRequest, string, RecordingHandler>(
+            MyHandlerCompiler.Compile<RecordingHandler, SampleRequest, string>(method));
     }
 
     private sealed record SampleRequest(string Value) : IMyRequest<string>;
 
     private sealed class RecordingHandler(List<string>? calls = null)
+        : IMyRequestHandler<SampleRequest, string>
     {
         public SampleRequest? Request { get; private set; }
         public CancellationToken CancellationToken { get; private set; }
 
         public Task<string> HandleAsync(SampleRequest request, CancellationToken cancellationToken)
         {
+            if (request.Value == "failure")
+                throw new InvalidOperationException("handler failed");
+
             Request = request;
             CancellationToken = cancellationToken;
             calls?.Add("handler");
