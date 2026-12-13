@@ -1,7 +1,7 @@
 using Buseon.Infrastructure.Abstractions;
+using Buseon.Infrastructure.CQRS.Abstractions.Handlers;
 using Buseon.Infrastructure.Mediator;
 using Buseon.Infrastructure.Mediator.Registration;
-using Buseon.Infrastructure.Mediator.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Buseon.Infrastructure.Mediator.UnitTests;
@@ -11,14 +11,11 @@ public sealed class MyMediatorTests
     [Fact]
     public async Task SendAsync_DispatchesByRuntimeRequestTypeAndReturnsResponse()
     {
-        var request = new SampleRequest("mediator");
-        var registry = new MyHandlerRegistry();
-        registry.Register(typeof(SampleRequest), (received, _) =>
-            Task.FromResult<object?>($"response: {((SampleRequest)received).Value}"));
-        using var provider = CreateProvider(registry);
+        using var provider = CreateServices(services =>
+            services.AddMyRequestHandler<SampleRequest, string, SampleRequestHandler>());
         var mediator = provider.GetRequiredService<IMyMediator>();
 
-        var response = await mediator.SendAsync<string>(request);
+        var response = await mediator.SendAsync<string>(new SampleRequest("mediator"));
 
         Assert.Equal("response: mediator", response);
     }
@@ -26,32 +23,24 @@ public sealed class MyMediatorTests
     [Fact]
     public async Task SendAsync_PropagatesHandlerException()
     {
-        var exception = new InvalidOperationException("mediator handler failed");
-        var registry = new MyHandlerRegistry();
-        registry.Register(typeof(SampleRequest), (_, _) => Task.FromException<object?>(exception));
-        using var provider = CreateProvider(registry);
+        using var provider = CreateServices(services =>
+            services.AddMyRequestHandler<SampleRequest, string, SampleRequestHandler>());
         var mediator = provider.GetRequiredService<IMyMediator>();
 
         var actual = await Assert.ThrowsAsync<InvalidOperationException>(
             () => mediator.SendAsync<string>(new SampleRequest("failure")));
 
-        Assert.Same(exception, actual);
+        Assert.Equal("handler failed", actual.Message);
     }
 
     [Fact]
     public async Task SendAsync_DispatchesCommandThroughSharedRequestContract()
     {
-        var command = new SampleCommand();
-        var registry = new MyHandlerRegistry();
-        registry.Register(typeof(SampleCommand), (received, _) =>
-        {
-            Assert.Same(command, received);
-            return Task.FromResult<object?>(Unit.Value);
-        });
-        using var provider = CreateProvider(registry);
+        using var provider = CreateServices(services =>
+            services.AddMyRequestHandler<SampleCommand, Unit, SampleCommandHandler>());
         var mediator = provider.GetRequiredService<IMyMediator>();
 
-        var response = await mediator.SendAsync(command);
+        var response = await mediator.SendAsync(new SampleCommand());
 
         Assert.Equal(Unit.Value, response);
     }
@@ -59,17 +48,11 @@ public sealed class MyMediatorTests
     [Fact]
     public async Task SendAsync_DispatchesQueryAndReturnsItsTypedResult()
     {
-        var query = new SampleQuery();
-        var registry = new MyHandlerRegistry();
-        registry.Register(typeof(SampleQuery), (received, _) =>
-        {
-            Assert.Same(query, received);
-            return Task.FromResult<object?>(42);
-        });
-        using var provider = CreateProvider(registry);
+        using var provider = CreateServices(services =>
+            services.AddMyRequestHandler<SampleQuery, int, SampleQueryHandler>());
         var mediator = provider.GetRequiredService<IMyMediator>();
 
-        var response = await mediator.SendAsync(query);
+        var response = await mediator.SendAsync(new SampleQuery());
 
         Assert.Equal(42, response);
     }
@@ -82,16 +65,15 @@ public sealed class MyMediatorTests
     }
 
     [Fact]
-    public async Task SendAsync_RunsBehaviorsAroundTheCompiledHandler()
+    public async Task SendAsync_RunsBehaviorsAroundTheScopedHandler()
     {
         var calls = new List<string>();
-        var registry = new MyHandlerRegistry();
-        registry.Register(typeof(SampleRequest), (received, _) =>
+        using var provider = CreateServices(services =>
         {
-            calls.Add("handler");
-            return Task.FromResult<object?>($"response: {((SampleRequest)received).Value}");
+            services.AddMyRequestHandler<SampleRequest, string, SampleRequestHandler>();
+            services.AddSingleton(calls);
+            services.AddScoped<IMyPipelineBehavior<SampleRequest, string>, RecordingBehavior>();
         });
-        using var provider = CreateProvider(registry, calls);
         var mediator = provider.GetRequiredService<IMyMediator>();
 
         var result = await mediator.SendAsync(new SampleRequest("pipeline"));
@@ -100,14 +82,73 @@ public sealed class MyMediatorTests
         Assert.Equal(new[] { "before", "handler", "after" }, calls);
     }
 
-    private static ServiceProvider CreateProvider(MyHandlerRegistry registry, List<string>? calls = null)
+    [Fact]
+    public async Task SendAsync_ResolvesAHandlerFromEachRequestScope()
+    {
+        using var provider = CreateServices(services =>
+            services.AddMyRequestHandler<SampleQuery, int, SampleQueryHandler>());
+        var firstScope = provider.CreateScope();
+        var secondScope = provider.CreateScope();
+
+        var first = await firstScope.ServiceProvider.GetRequiredService<IMyMediator>().SendAsync(new SampleQuery());
+        var second = await secondScope.ServiceProvider.GetRequiredService<IMyMediator>().SendAsync(new SampleQuery());
+
+        Assert.Equal(42, first);
+        Assert.Equal(42, second);
+        Assert.NotSame(
+            firstScope.ServiceProvider.GetRequiredService<SampleQueryHandler>(),
+            secondScope.ServiceProvider.GetRequiredService<SampleQueryHandler>());
+        firstScope.Dispose();
+        secondScope.Dispose();
+    }
+
+    private static ServiceProvider CreateServices(Action<IServiceCollection> configure)
     {
         var services = new ServiceCollection();
-        services.AddSingleton(registry);
+        configure(services);
         services.UseMyMediator();
-        if (calls is not null)
-            services.AddScoped<IMyPipelineBehavior<SampleRequest, string>>(_ => new RecordingBehavior(calls));
         return services.BuildServiceProvider();
+    }
+
+    private sealed record SampleRequest(string Value) : IMyRequest<string>;
+
+    private sealed class SampleRequestHandler(List<string>? calls = null) : IMyRequestHandler<SampleRequest, string>
+    {
+        public Task<string> HandleAsync(SampleRequest request, CancellationToken cancellationToken)
+        {
+            if (request.Value == "failure")
+                throw new InvalidOperationException("handler failed");
+
+            calls?.Add("handler");
+            return Task.FromResult($"response: {request.Value}");
+        }
+    }
+
+    private sealed class SampleCommand : IMyCommand
+    {
+        public string MessageId { get; set; } = "message-id";
+        public string AggregateId { get; set; } = "aggregate-id";
+        public string ApplicationId { get; set; } = "application-id";
+        public string IdempotencyKey { get; set; } = "idempotency-key";
+        public string? SessionKey { get; set; }
+        public string? CorrelationKey { get; set; }
+        public string? SagaProcessKey { get; set; }
+        public string? UserEmail { get; set; }
+        public DateTime OccurredAt { get; set; }
+    }
+
+    private sealed class SampleCommandHandler : IMyCommandHandler<SampleCommand>
+    {
+        public Task<Unit> HandleAsync(SampleCommand command, CancellationToken cancellationToken) =>
+            Task.FromResult(Unit.Value);
+    }
+
+    private sealed record SampleQuery : IMyQuery<int>;
+
+    private sealed class SampleQueryHandler : IMyQueryHandler<SampleQuery, int>
+    {
+        public Task<int> HandleAsync(SampleQuery query, CancellationToken cancellationToken) =>
+            Task.FromResult(42);
     }
 
     private sealed class RecordingBehavior(List<string> calls) : IMyPipelineBehavior<SampleRequest, string>
@@ -123,21 +164,4 @@ public sealed class MyMediatorTests
             return response;
         }
     }
-
-    private sealed record SampleRequest(string Value) : IMyRequest<string>;
-
-    private sealed class SampleCommand : IMyCommand
-    {
-        public string MessageId { get; set; } = "message-id";
-        public string AggregateId { get; set; } = "aggregate-id";
-        public string ApplicationId { get; set; } = "application-id";
-        public string IdempotencyKey { get; set; } = "idempotency-key";
-        public string? SessionKey { get; set; }
-        public string? CorrelationKey { get; set; }
-        public string? SagaProcessKey { get; set; }
-        public string? UserEmail { get; set; }
-        public DateTime OccurredAt { get; set; }
-    }
-
-    private sealed record SampleQuery : IMyQuery<int>;
 }

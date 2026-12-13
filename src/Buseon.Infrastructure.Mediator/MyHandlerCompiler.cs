@@ -6,19 +6,30 @@ namespace Buseon.Infrastructure.Mediator;
 public static class MyHandlerCompiler
 {
     public static CompiledRequestHandlerDelegate Compile(
-        object handler,
+        Type handlerType,
         MethodInfo method,
         Type requestType)
     {
+        ArgumentNullException.ThrowIfNull(handlerType);
+        ArgumentNullException.ThrowIfNull(method);
+        ArgumentNullException.ThrowIfNull(requestType);
+
+        if (method.IsStatic || !method.DeclaringType!.IsAssignableFrom(handlerType))
+            throw new ArgumentException("Handler method must be an instance method on the handler type.", nameof(method));
+
+        if (method.GetParameters() is not [{ ParameterType: var parameterType }, { ParameterType: var tokenType }] ||
+            parameterType != requestType || tokenType != typeof(CancellationToken))
+            throw new ArgumentException("Handler method must accept the request type and a CancellationToken.", nameof(method));
+
         var requestParam = Expression.Parameter(typeof(object), "request");
+        var handlerParam = Expression.Parameter(typeof(object), "handler");
         var ctParam = Expression.Parameter(typeof(CancellationToken), "ct");
 
-        var handlerConst = Expression.Constant(handler);
-
+        var castHandler = Expression.Convert(handlerParam, handlerType);
         var castRequest = Expression.Convert(requestParam, requestType);
 
         var call = Expression.Call(
-            handlerConst,
+            castHandler,
             method,
             castRequest,
             ctParam);
@@ -34,6 +45,7 @@ public static class MyHandlerCompiler
 
         var lambda = Expression.Lambda<CompiledRequestHandlerDelegate>(
             castResult,
+            handlerParam,
             requestParam,
             ctParam);
 

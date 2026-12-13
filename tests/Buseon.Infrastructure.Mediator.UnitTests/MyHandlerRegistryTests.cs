@@ -10,14 +10,15 @@ public sealed class MyHandlerRegistryTests
     public async Task RegisterAndGet_ReturnsDelegateForRequestType()
     {
         var registry = new MyHandlerRegistry();
-        CompiledRequestHandlerDelegate handler = (request, _) => Task.FromResult<object?>(request);
-        registry.Register(typeof(SampleRequest), handler);
+        CompiledRequestHandlerDelegate handler = (_, request, _) => Task.FromResult<object?>(request);
+        var registration = new MyHandlerRegistration(typeof(SampleRequest), typeof(object), handler);
+        registry.Register(registration);
         var request = new SampleRequest();
 
         var registered = registry.Get(typeof(SampleRequest));
 
-        Assert.Same(handler, registered);
-        Assert.Same(request, await registered(request, CancellationToken.None));
+        Assert.Same(registration, registered);
+        Assert.Same(request, await registered.Invoke(new object(), request, CancellationToken.None));
     }
 
     [Fact]
