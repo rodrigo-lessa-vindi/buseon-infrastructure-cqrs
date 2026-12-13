@@ -1,15 +1,16 @@
 using Buseon.Infrastructure.Abstractions;
-using Buseon.Infrastructure.Mediator.Registration;
+using Buseon.Infrastructure.Mediator.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Buseon.Infrastructure.Mediator;
 
 public sealed class MyMediator : IMyMediator
 {
-    private readonly MyHandlerRegistry _registry;
+    private readonly IServiceProvider _serviceProvider;
 
-    public MyMediator(MyHandlerRegistry registry)
+    public MyMediator(IServiceProvider serviceProvider)
     {
-        _registry = registry;
+        _serviceProvider = serviceProvider;
     }
 
     public async Task<TResponse> SendAsync<TResponse>(
@@ -17,8 +18,10 @@ public sealed class MyMediator : IMyMediator
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var handler = _registry.Get(request.GetType());
-        var response = await handler(request, ct).ConfigureAwait(false);
+        var dispatcherType = typeof(IMyRequestDispatcher<,>)
+            .MakeGenericType(request.GetType(), typeof(TResponse));
+        var dispatcher = (IMyRequestDispatcher)_serviceProvider.GetRequiredService(dispatcherType);
+        var response = await dispatcher.DispatchAsync(request, ct).ConfigureAwait(false);
 
         return (TResponse)response!;
     }

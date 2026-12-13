@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Buseon.Infrastructure.Abstractions;
 using Buseon.Infrastructure.Mediator.Abstractions;
-using Microsoft.Extensions.DependencyInjection;
+using Buseon.Infrastructure.Mediator.Registration;
 
 namespace Buseon.Infrastructure.Mediator;
 
@@ -11,14 +11,14 @@ public class MyRequestDispatcher<TRequest, TResponse>
     where TRequest : IMyRequest<TResponse>
 {
     private readonly IEnumerable<IMyPipelineBehavior<TRequest, TResponse>> _behaviors;
-    private readonly IMyRequestHandler<TRequest, TResponse> _handler;
+    private readonly MyHandlerRegistry _registry;
 
     public MyRequestDispatcher(
         IEnumerable<IMyPipelineBehavior<TRequest, TResponse>> behaviors,
-        IMyRequestHandler<TRequest, TResponse> handler)
+        MyHandlerRegistry registry)
     {
         _behaviors = behaviors;
-        _handler = handler;
+        _registry = registry;
     }
 
     public Task<TResponse> DispatchAsync(
@@ -26,7 +26,12 @@ public class MyRequestDispatcher<TRequest, TResponse>
         CancellationToken cancellationToken)
     {
         MyRequestHandlerDelegate<TResponse> handlerDelegate =
-            () => _handler.HandleAsync(request, cancellationToken);
+            async () =>
+            {
+                var response = await _registry.Get(typeof(TRequest))(request, cancellationToken)
+                    .ConfigureAwait(false);
+                return (TResponse)response!;
+            };
 
         foreach (var behavior in _behaviors.Reverse())
         {
@@ -38,36 +43,7 @@ public class MyRequestDispatcher<TRequest, TResponse>
 
         return handlerDelegate();
     }
-}
 
-// [ExcludeFromCodeCoverage]
-// public class MyRequestDispatcher(IServiceProvider serviceProvider) : IMyRequestDispatcher
-// {
-//     public async Task<TResponse> ProcessAsync<TRequest, TResponse>(
-//         TRequest request,
-//         CancellationToken cancellationToken = default)
-//         where TRequest : IMyRequest<TResponse>
-//     {
-//         var handler = serviceProvider
-//             .GetRequiredService<IMyRequestHandler<TRequest, TResponse>>();
-//         
-//         var behaviors = serviceProvider
-//             .GetServices<IMyPipelineBehavior<TRequest, TResponse>>()
-//             .Reverse()
-//             .ToArray();
-//
-//         MyRequestHandlerDelegate<TResponse> handlerDelegate =
-//             () => handler.HandleAsync(request, cancellationToken);
-//         
-//         foreach (var behavior in behaviors)
-//         {
-//             var next = handlerDelegate;
-//
-//             handlerDelegate = () =>
-//                 behavior.Handle(request, cancellationToken, next);
-//         }
-//
-//         return await handlerDelegate();
-//         //return await handler.HandleAsync(request, cancellationToken);
-//     }
-// }
+    async Task<object?> IMyRequestDispatcher.DispatchAsync(object request, CancellationToken cancellationToken) =>
+        await DispatchAsync((TRequest)request, cancellationToken).ConfigureAwait(false);
+}
