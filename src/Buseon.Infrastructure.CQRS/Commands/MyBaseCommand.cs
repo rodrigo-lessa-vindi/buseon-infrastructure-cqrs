@@ -4,8 +4,10 @@ using Buseon.Infrastructure.CQRS.Abstractions;
 
 namespace Buseon.Infrastructure.CQRS.Commands;
 
-public abstract class MyBaseCommand : IMyCommand
+public abstract class MyBaseCommand : IMyCommand, IMyRequestContextProperties
 {
+    public string? ClientApplication { get; set; }
+    public string? IpAddress { get; set; }
     public string MessageId { get; set; }
     public string AggregateId { get; set; }
     public string ApplicationId { get; set; }

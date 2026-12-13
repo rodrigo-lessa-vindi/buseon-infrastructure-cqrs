@@ -1,6 +1,6 @@
 namespace Buseon.Infrastructure.Abstractions;
 
-public abstract class MyBaseRequest<TResponse> : IMyRequest<TResponse>
+public abstract class MyBaseRequest<TResponse> : IMyRequest<TResponse>, IMyRequestContextProperties
 {
     public string? ClientApplication { get; set; }
     public string? IpAddress { get; set; }
