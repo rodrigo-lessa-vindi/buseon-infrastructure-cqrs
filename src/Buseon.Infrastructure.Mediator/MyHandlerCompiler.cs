@@ -23,7 +23,14 @@ public static class MyHandlerCompiler
             castRequest,
             ctParam);
 
-        var castResult = Expression.Convert(call, typeof(Task<object>));
+        if (!call.Type.IsGenericType || call.Type.GetGenericTypeDefinition() != typeof(Task<>))
+            throw new ArgumentException("Handler method must return Task<TResult>.", nameof(method));
+
+        var resultType = call.Type.GetGenericArguments()[0];
+        var adaptMethod = typeof(MyHandlerCompiler)
+            .GetMethod(nameof(AwaitAsObject), BindingFlags.Static | BindingFlags.NonPublic)!
+            .MakeGenericMethod(resultType);
+        var castResult = Expression.Call(adaptMethod, call);
 
         var lambda = Expression.Lambda<CompiledRequestHandlerDelegate>(
             castResult,
@@ -32,4 +39,7 @@ public static class MyHandlerCompiler
 
         return lambda.Compile();
     }
+
+    private static async Task<object?> AwaitAsObject<TResult>(Task<TResult> task) =>
+        await task.ConfigureAwait(false);
 }
