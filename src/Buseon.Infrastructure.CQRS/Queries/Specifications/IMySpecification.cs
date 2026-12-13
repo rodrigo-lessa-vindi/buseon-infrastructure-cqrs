@@ -8,4 +8,4 @@ public interface IMySpecification<T> : IMyQuery<IEnumerable<T>>, IMyRequest<T> w
     Expression<Func<T, bool>> SatisfiedBy();
 }
 
-// public interface ISpecification<T> : IQuery<IEnumerable<T>>, MediatR.IRequest where T : class
+// public interface IMySpecification<T> : IQuery<IEnumerable<T>>, MediatR.IRequest where T : class

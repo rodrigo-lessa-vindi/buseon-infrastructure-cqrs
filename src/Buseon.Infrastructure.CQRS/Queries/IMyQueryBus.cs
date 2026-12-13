@@ -1,4 +1,5 @@
 using Buseon.Infrastructure.Abstractions;
+using Buseon.Infrastructure.CQRS.Queries.Results;
 
 namespace Buseon.Infrastructure.CQRS.Queries;
 
@@ -9,13 +10,13 @@ public interface IMyQueryBus
         CancellationToken cancellationToken = default)
         where TQuery : IMyQuery<TResponse>;
 
-    Task<PagedResult<TResponse>> SendPagedQuery<TQuery, TResponse>(
+    Task<MyPagedResult<TResponse>> SendPagedQuery<TQuery, TResponse>(
         TQuery query,
         CancellationToken cancellationToken = default)
-        where TQuery : PagedQuery<TResponse> where TResponse : class;
+        where TQuery : MyPagedQuery<TResponse> where TResponse : class;
 
-    Task<PagedResult<TResponse>> SendOrderedPagedQuery<TQuery, TResponse>(
+    Task<MyPagedResult<TResponse>> SendOrderedPagedQuery<TQuery, TResponse>(
         TQuery query,
         CancellationToken cancellationToken = default)
-        where TQuery : OrderedPagedQuery<TResponse> where TResponse : class;   
+        where TQuery : MyOrderedPagedQuery<TResponse> where TResponse : class;   
 }

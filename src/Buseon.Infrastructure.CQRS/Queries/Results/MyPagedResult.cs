@@ -1,6 +1,6 @@
 namespace Buseon.Infrastructure.CQRS.Queries.Results;
 
-public class MyPagedResult<T> : IMyPagedResult where T : class
+public class MyPagedResult<T> : IMyPagedResult<T> where T : class
 {
     private IEnumerable<T> Records { get; set; }
     private MyPagedResultDetails PageDetails { get; set; }
@@ -11,7 +11,7 @@ public class MyPagedResult<T> : IMyPagedResult where T : class
         PageDetails = new MyPagedResultDetails();
     }
 
-    public IEnumerable GetRecords()
+    public IEnumerable<T> GetRecords()
     {
         return Records;
     }

@@ -1,7 +1,7 @@
 namespace Buseon.Infrastructure.CQRS.Queries.Results;
 
-public interface IPagedResult
+public interface IMyPagedResult<T>
 {
-    IEnumerable GetRecords();
+    IEnumerable<T> GetRecords();
     MyPagedResultDetails GetPagination();
 }
