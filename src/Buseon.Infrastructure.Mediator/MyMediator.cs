@@ -1,22 +1,43 @@
 using Buseon.Infrastructure.Abstractions;
-using Buseon.Infrastructure.Mediator.Abstractions;
-using Microsoft.Extensions.DependencyInjection;
+//using Buseon.Infrastructure.Mediator.Abstractions;
+using Buseon.Infrastructure.Mediator.Registration;
+//using Microsoft.Extensions.DependencyInjection;
 
 namespace Buseon.Infrastructure.Mediator;
 
-public class MyMediator(IServiceProvider provider) : IMyMediator
+public sealed class MyMediator
 {
-    public Task<TResponse> SendAsync<TResponse>(
-        IMyRequest<TResponse> request,
-        CancellationToken cancellationToken = default)
+    private readonly MyHandlerRegistry _registry;
+
+    public MyMediator(MyHandlerRegistry registry)
     {
-        var requestType = request.GetType();
+        _registry = registry;
+    }
 
-        var executorType = typeof(IMyRequestDispatcher<,>)
-            .MakeGenericType(requestType, typeof(TResponse));
+    public async Task<TResponse> SendAsync<TResponse>(
+        IMyRequest<TResponse> request,
+        CancellationToken ct = default)
+    {
+        var handler = _registry.Get(request.GetType());
+        var response = await handler(request, ct).ConfigureAwait(false);
 
-        dynamic executor = provider.GetRequiredService(executorType);
-
-        return executor.Execute((dynamic)request, cancellationToken);
+        return (TResponse)response!;
     }
 }
+
+// public class OldMediator(IServiceProvider provider) : IMyMediator
+// {
+//     public Task<TResponse> SendAsync<TResponse>(
+//         IMyRequest<TResponse> request,
+//         CancellationToken cancellationToken = default)
+//     {
+//         var requestType = request.GetType();
+
+//         var executorType = typeof(IMyRequestDispatcher<,>)
+//             .MakeGenericType(requestType, typeof(TResponse));
+
+//         dynamic executor = provider.GetRequiredService(executorType);
+
+//         return executor.Execute((dynamic)request, cancellationToken);
+//     }
+// }
